@@ -1,0 +1,32 @@
+name: Validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check marketplace, plugins, and skills
+        run: python3 scripts/validate.py
+
+      - name: Lint shell scripts
+        run: shellcheck --severity=warning scripts/*.sh
+
+      - name: Scaffold a plugin and validate again
+        run: |
+          bash scripts/create-plugin.sh \
+            --name ci-smoke-plugin \
+            --description "Scaffolded by CI" \
+            --skill-name ci-smoke-skill \
+            --skill-description "Scaffolded by CI"
+          python3 scripts/validate.py

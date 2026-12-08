@@ -4,7 +4,7 @@
 
 ## 1. Project Overview
 
-An AI skill plugin skeleton published in Plugin Marketplace format, compatible with both **Claude Code** and **GitHub Copilot CLI**.
+An AI skill plugin skeleton published in Plugin Marketplace format, installable from one repo by every mainstream agent tool: **Claude Code**, **GitHub Copilot CLI**, **OpenAI Codex CLI**, **Gemini CLI**, **Antigravity**, **Cursor**, **Pi**, and any agent covered by `npx skills` (see [§4](#4-multi-tool-compatibility)).
 
 Skills are grouped by user role into plugins:
 
@@ -18,7 +18,7 @@ Skills are grouped by user role into plugins:
 
 ## Boundaries
 
-- **Always**: Bump `plugin.json` version before pushing; verify symlinks point to the correct primary file; sync README.md and AGENTS.md whenever the skill list changes. Write commit messages (subject and body) in English — this is a public template for English-speaking users.
+- **Always**: Bump `plugin.json` version before pushing; run `python3 scripts/validate.py` and fix every error it reports; sync README.md and AGENTS.md whenever the skill list changes. Write commit messages (subject and body) in English — this is a public template for English-speaking users.
 - **Ask first**: Creating a brand-new plugin, deleting files, renaming an existing skill, modifying CI configuration.
 - **Never**: Push directly to `main`; merge a PR without review.
 
@@ -29,24 +29,35 @@ Skills are grouped by user role into plugins:
 ```
 ai-plugin-skeleton/
 ├── marketplace.json              # Marketplace definition (primary file)
+├── package.json                  # Pi package manifest (lists the skill folders)
 ├── .claude-plugin/
-│   └── marketplace.json          # → ../marketplace.json (symlink, read by Claude Code)
+│   └── marketplace.json          # → ../marketplace.json (symlink, read by Claude Code, Codex CLI, Droid, Qwen Code, npx skills)
 ├── .github/
-│   └── plugin/
-│       └── marketplace.json      # → ../../marketplace.json (symlink, read by Copilot CLI)
+│   ├── plugin/
+│   │   └── marketplace.json      # → ../../marketplace.json (symlink, read by Copilot CLI)
+│   └── workflows/
+│       ├── validate.yml          # Runs scripts/validate.py on every pull request
+│       └── release.yml           # Packages .skill files into a GitHub Release
+├── .cursor-plugin/
+│   └── marketplace.json          # → ../marketplace.json (symlink, read by Cursor)
 ├── plugins/
 │   └── common-tools/             # Example plugin
 │       ├── plugin.json           # Plugin manifest (primary file)
+│       ├── gemini-extension.json # → plugin.json (symlink, read by Gemini CLI)
 │       ├── .claude-plugin/
 │       │   └── plugin.json       # → ../plugin.json (symlink)
 │       ├── .github/
 │       │   └── plugin/
 │       │       └── plugin.json   # → ../../plugin.json (symlink)
 │       └── skills/
+│           ├── create-plugin/
+│           │   └── SKILL.md
 │           └── skill-creator/
 │               └── SKILL.md
 ├── scripts/
-│   └── install.sh                # One-click install script
+│   ├── install.sh                # One-click install script
+│   ├── create-plugin.sh          # Scaffolds a new plugin
+│   └── validate.py               # Checks that every tool can read the repo
 ├── AGENTS.md                     # This file
 ├── CONTRIBUTING.md               # Contributor guide for humans
 └── README.md
@@ -79,8 +90,8 @@ description: >
 ```
 
 **Required fields:**
-- `name`: kebab-case — **do not add a namespace prefix** (e.g. `dev-tools:`) — this causes Copilot CLI to fail loading the skill.
-- `description`: First sentence states the core function; list trigger keywords; describe inapplicable situations.
+- `name`: kebab-case, identical to the skill's folder name, at most 64 characters — **do not add a namespace prefix** (e.g. `dev-tools:`) — this causes Copilot CLI to fail loading the skill.
+- `description`: First sentence states the core function; list trigger keywords; describe inapplicable situations. At most 1,024 characters.
 
 **Recommended SKILL.md body structure:** Role definition → Workflow → Output format → Constraints
 
@@ -98,8 +109,8 @@ Path references: In SKILL.md, use **paths relative to SKILL.md itself**, e.g. `.
 
 - **Adding a skill to an existing plugin**: No changes to `marketplace.json` are needed (`source` points to the whole plugin directory, so new skills are picked up automatically).
 - **Creating a brand-new plugin**:
-  1. Create the `plugins/{new-plugin}/` directory structure (including `plugin.json`, `.claude-plugin/plugin.json` symlink, `.github/plugin/plugin.json` symlink, and `skills/`).
-  2. Add an entry to the `plugins` array in the root `marketplace.json` (symlinks under `.claude-plugin/` and `.github/plugin/` sync automatically):
+  1. Run `bash scripts/create-plugin.sh`. It creates `plugins/{new-plugin}/` with `plugin.json`, every symlink listed in [§4](#4-multi-tool-compatibility), and `skills/`.
+  2. The script also adds this entry to the `plugins` array in the root `marketplace.json` (the symlinked copies follow automatically):
      ```json
      {
        "name": "new-plugin",
@@ -116,7 +127,7 @@ Path references: In SKILL.md, use **paths relative to SKILL.md itself**, e.g. `.
 > ⚠️ After modifying any skill content, you **must** bump the `version` in the corresponding plugin's `plugin.json`; otherwise, users who already have it installed will not receive updates due to caching.
 
 Files to keep in sync:
-1. `version` in `plugins/{name}/plugin.json` (primary file — symlinks under `.claude-plugin/` and `.github/plugin/` sync automatically).
+1. `version` in `plugins/{name}/plugin.json` (primary file — every symlink to it syncs automatically).
 2. The `version` of the corresponding plugin entry in the root `marketplace.json` (primary file — symlinks sync automatically).
 
 > 📌 The plugin entry `version` in `marketplace.json` is for display purposes, but it **must stay in sync with `plugin.json`** to avoid version discrepancies.
@@ -129,19 +140,26 @@ Files to keep in sync:
 ### 3f. Validation
 
 ```bash
+# Cross-tool consistency (symlinks, versions, skill names) — also runs in CI
+python3 scripts/validate.py
+
 # Structure validation
-cd plugins/{plugin-name} && claude plugin validate .
+claude plugin validate ./plugins/{plugin-name}
+agy plugin validate ./plugins/{plugin-name}
 
 # Local load test (Claude Code)
 claude --plugin-dir ./plugins/{plugin-name}
 
 # Local load test (Copilot CLI)
 copilot --plugin-dir ./plugins/{plugin-name}
+
+# Local install test (Codex CLI) — run from the repo root
+codex plugin marketplace add . && codex plugin add {plugin-name}@{marketplace-name}
 ```
 
 Once loaded:
 1. Use `/help` to confirm the skill appears in the list.
-2. Call `/{plugin-name}:{skill-name}` to confirm it triggers correctly.
+2. Call `/{plugin-name}:{skill-name}` to confirm it triggers correctly (other tools use a different form, see [§5](#5-namespace-mechanism)).
 
 ### 3g. Sync README and AGENTS.md
 
@@ -149,7 +167,7 @@ When the skill list changes (add, remove, rename, or move a skill), you **must**
 
 | File | Section to update |
 |------|-------------------|
-| `README.md` | Plugin overview table, install commands, available commands list |
+| `README.md` | Install commands, available skills list |
 | `AGENTS.md` | §1 project overview table, §2 directory structure |
 
 > ⚠️ This is a mandatory rule, not optional. The commit that changes skills must also include the corresponding documentation updates.
@@ -160,7 +178,7 @@ Before committing, verify the following:
 
 - [ ] **Version bumped**: If skill content changed → `plugin.json` (primary) and the plugin entry `version` in root `marketplace.json` are both bumped and in sync (see [3e. Version Management](#3e-version-management)).
 - [ ] **Docs synced**: If the skill list changed → `README.md` and `AGENTS.md` are updated (see [3g. Sync README and AGENTS.md](#3g-sync-readme-and-agentsmd)).
-- [ ] **Dual-tool compatibility**: Symlinks under `.claude-plugin/` and `.github/plugin/` correctly point to the primary files (see [§4](#4-dual-tool-compatibility)).
+- [ ] **Multi-tool compatibility**: `python3 scripts/validate.py` passes (see [§4](#4-multi-tool-compatibility)).
 
 ### 3i. Push
 
@@ -168,24 +186,47 @@ After committing, push to the repo. Users who have the marketplace registered wi
 
 ---
 
-## 4. Dual-Tool Compatibility
+## 4. Multi-Tool Compatibility
 
-Config files are maintained as a single primary file; symlinks let both tools read them:
+Each tool looks for the marketplace and the plugin manifest in a different place. Every one of those places is a symlink to a single primary file.
 
-| File | Primary location | Read by Claude Code (symlink) | Read by Copilot CLI (symlink) |
-|------|-----------------|-------------------------------|-------------------------------|
-| Marketplace definition | `marketplace.json` (repo root) | `.claude-plugin/marketplace.json` | `.github/plugin/marketplace.json` |
-| Plugin manifest | `plugins/{name}/plugin.json` | `plugins/{name}/.claude-plugin/plugin.json` | `plugins/{name}/.github/plugin/plugin.json` |
+| File | Primary location | Symlinks | Read by |
+|------|-----------------|----------|---------|
+| Marketplace definition | `marketplace.json` (repo root) | `.claude-plugin/marketplace.json` | Claude Code, Codex CLI, Factory Droid, Qwen Code, `npx skills` |
+| | | `.github/plugin/marketplace.json` | Copilot CLI, VS Code |
+| | | `.cursor-plugin/marketplace.json` | Cursor |
+| Plugin manifest | `plugins/{name}/plugin.json` | `plugins/{name}/.claude-plugin/plugin.json` | Claude Code, Devin |
+| | | `plugins/{name}/.github/plugin/plugin.json` | Copilot CLI |
+| | | `plugins/{name}/gemini-extension.json` | Gemini CLI |
+| | | (none — the primary file is read directly) | Codex CLI, Antigravity, Cursor, Qwen Code, Goose |
+| Pi package | `package.json` (repo root) | (none) | Pi — its `pi.skills` glob `./plugins/*/skills` covers every plugin |
 
-Rule: Edit only the primary file — symlinks sync automatically. When adding a new plugin, create the corresponding symlinks.
+Rules:
+
+- Edit only the primary file — symlinks sync automatically.
+- `plugin.json` must be a regular file and must keep the `$schema` line. It declares the [Agent Plugins](https://agent-plugins.org) format that several tools read from the plugin root.
+- Create new plugins with `scripts/create-plugin.sh` so every symlink exists.
+- `python3 scripts/validate.py` checks all of the above. It runs on every pull request.
+
+Skills need no per-tool files. Every tool reads `plugins/{name}/skills/{skill-name}/SKILL.md`.
 
 ---
 
 ## 5. Namespace Mechanism
 
-The `name` field in a plugin's `plugin.json` is the namespace prefix. After installation, skills are invoked as `/{plugin-name}:{skill-name}`.
+The `name` field in a plugin's `plugin.json` is the namespace. How a skill is called after installation depends on the tool:
 
-> See [README.md](./README.md#available-commands-after-install) for the full command list.
+| Tool | Form |
+|------|------|
+| Claude Code, Copilot CLI, VS Code, Devin | `/{plugin-name}:{skill-name}` |
+| Codex CLI | `${plugin-name}:{skill-name}` |
+| Antigravity, Cursor, Factory Droid | `/{skill-name}` |
+| Pi | `/skill:{skill-name}` |
+| Gemini CLI, Qwen Code, agents installed via `npx skills` | No command — the agent picks the skill by name or description |
+
+Tools without a plugin prefix see only the skill name, so keep skill names unique across all plugins in this repo.
+
+> See [README.md](./README.md#available-skills-after-install) for the full skill list.
 
 ---
 

@@ -41,7 +41,24 @@ header(){ printf "\n${BOLD}%s${NC}\n" "$*"; }
 
 # --- Validation helpers ---
 is_kebab_case() {
-  [[ "$1" =~ ^[a-z][a-z0-9-]*[a-z0-9]$|^[a-z]$ ]]
+  # Lowercase letters, digits, single hyphens — the same rule scripts/validate.py enforces.
+  [[ "$1" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ && ${#1} -le 64 ]]
+}
+
+# The first skill must pass scripts/validate.py: a description of at most
+# 1,024 characters and a name no other plugin already uses.
+check_skill() {
+  local name="$1" description="$2" existing
+  if [[ ${#description} -gt 1024 ]]; then
+    err "Skill description is ${#description} characters; the limit is 1024."
+    return 1
+  fi
+  for existing in "${ROOT_DIR}"/plugins/*/skills/"${name}"; do
+    if [[ -d "$existing" ]]; then
+      err "Skill name '${name}' is already used by ${existing#"${ROOT_DIR}/"}. Choose another name."
+      return 1
+    fi
+  done
 }
 
 prompt_required() {
@@ -134,6 +151,13 @@ if [[ "$NON_INTERACTIVE" == true ]]; then
       err "Skill name must be kebab-case. Got: ${SKILL_NAME}"
       exit 1
     fi
+    if [[ -n "$SKILL_NAME" && -z "$SKILL_DESCRIPTION" ]]; then
+      err "--skill-description is required when --skill-name is given"
+      exit 1
+    fi
+    if [[ -n "$SKILL_NAME" ]] && ! check_skill "$SKILL_NAME" "$SKILL_DESCRIPTION"; then
+      exit 1
+    fi
   fi
 
 else
@@ -191,6 +215,7 @@ else
       fi
     done
     prompt_required "Skill description" SKILL_DESCRIPTION
+    check_skill "$SKILL_NAME" "$SKILL_DESCRIPTION" || exit 1
   fi
 
   PLUGIN_DIR="${ROOT_DIR}/plugins/${PLUGIN_NAME}"
@@ -262,6 +287,9 @@ ok "Created symlink .claude-plugin/plugin.json -> ../plugin.json"
 ln -s "../../plugin.json" "${PLUGIN_DIR}/.github/plugin/plugin.json"
 ok "Created symlink .github/plugin/plugin.json -> ../../plugin.json"
 
+ln -s "plugin.json" "${PLUGIN_DIR}/gemini-extension.json"
+ok "Created symlink gemini-extension.json -> plugin.json"
+
 # --- Create first skill (if provided) ---
 if [[ -n "$SKILL_NAME" ]]; then
   SKILL_DIR="${PLUGIN_DIR}/skills/${SKILL_NAME}"
@@ -325,12 +353,13 @@ echo ""
 echo "  Location : plugins/${PLUGIN_NAME}/"
 if [[ -n "$SKILL_NAME" ]]; then
   echo "  Skill    : plugins/${PLUGIN_NAME}/skills/${SKILL_NAME}/SKILL.md"
-  echo "  Command  : /${PLUGIN_NAME}:${SKILL_NAME}"
+  echo "  Command  : /${PLUGIN_NAME}:${SKILL_NAME} (Claude Code, Copilot CLI; other tools: see README)"
 fi
 echo ""
 echo "Next steps:"
 echo "  1. Edit plugins/${PLUGIN_NAME}/skills/*/SKILL.md to define your skill"
 echo "  2. Bump version in plugins/${PLUGIN_NAME}/plugin.json when content changes"
 echo "  3. Update README.md and AGENTS.md to document the new skill"
-echo "  4. Commit and push — users will receive the update automatically"
+echo "  4. Run python3 scripts/validate.py"
+echo "  5. Commit and push — users will receive the update automatically"
 echo ""

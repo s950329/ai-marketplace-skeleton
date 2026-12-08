@@ -1,0 +1,8 @@
+{
+  "name": "ai-plugin-skeleton",
+  "private": true,
+  "description": "AI skill plugin marketplace skeleton.",
+  "pi": {
+    "skills": ["./plugins/*/skills"]
+  }
+}
