@@ -18,7 +18,8 @@ This guide walks through every file you need to change after forking or using th
 ai-plugin-skeleton/
 ├── plugins/
 │   └── common-tools/       ← example plugin
-├── scripts/                ← install script
+├── scripts/                ← install, scaffolding, and validation scripts
+├── package.json            ← Pi package manifest
 ├── AGENTS.md               ← AI agent instructions
 ├── CONTRIBUTING.md         ← contributor guide for humans
 └── README.md
@@ -30,7 +31,7 @@ ai-plugin-skeleton/
 
 Decide the following:
 
-1. **Plugin name**: Keep `common-tools` or rename to something else (e.g. `my-tools`, `dev-utils`)? If renaming, the directory, `plugin.json`, symlinks, and all references must be updated together.
+1. **Plugin name**: Keep `common-tools` or rename to something else (e.g. `my-tools`, `dev-utils`)? If renaming, the directory, `plugin.json`, symlinks, and all references must be updated together. `python3 scripts/validate.py` tells you what is still out of sync.
 2. **Marketplace identity**: your org name, email, and repo path.
 
 ---
@@ -98,38 +99,25 @@ mv plugins/common-tools plugins/my-tools
 
 # Recreate symlinks (old ones break after rename)
 cd plugins/my-tools
-rm -f .claude-plugin/plugin.json .github/plugin/plugin.json
+rm -f .claude-plugin/plugin.json .github/plugin/plugin.json gemini-extension.json
 ln -s ../plugin.json .claude-plugin/plugin.json
 ln -s ../../plugin.json .github/plugin/plugin.json
+ln -s plugin.json gemini-extension.json
 cd ../..
 ```
 
 > **Important:** The directory name, `plugin.json` `name`, and `marketplace.json` plugin entry `name` + `source` must all match. Keep `version` at `1.0.0` for a new project.
 
-### 3. `scripts/install.sh`
+### 3. `package.json`
 
-Update the menu options and plugin names to match your actual plugin name.
+Update `name` and `description`. Leave the `pi` section as it is — Pi uses it to find the skills of every plugin.
 
-Lines to change (around line 83–137):
-
-```bash
-# Before
-echo "  [1] Install all plugins (common-tools)"
-echo "  [2] Install common-tools only"
-...
-install_plugin "common-tools"
-...
-printf "  ${CYAN}common-tools${NC} (Common)\n"
-echo "    /common-tools:skill-creator  — Create, evaluate, and package skills"
-
-# After (example with rename to my-tools)
-echo "  [1] Install all plugins (my-tools)"
-echo "  [2] Install my-tools only"
-...
-install_plugin "my-tools"
-...
-printf "  ${CYAN}my-tools${NC} (General)\n"
-echo "    /my-tools:skill-creator  — Create, evaluate, and package skills"
+```json
+{
+  "name": "my-plugin-marketplace",
+  "description": "What this marketplace offers.",
+  ...
+}
 ```
 
 ### 4. `README.md`
@@ -138,8 +126,8 @@ Update the following sections:
 
 - **Title and description** — replace `ai-plugin-skeleton` with your project name
 - **Getting Started steps** — delete the 4-step getting started block at the top (it's for template setup only, not for your end users)
-- **Install commands** — replace `your-org/your-repo` with your actual repo path, replace `common-tools` with your plugin name
-- **Available Commands table** — replace with your actual plugin name and skills
+- **Install commands** — replace `your-org/your-repo` with your actual repo path, `your-marketplace` with the `name` in your `marketplace.json`, and `common-tools` with your plugin name
+- **Available Skills section** — replace with your actual plugin name and skills
 - **Updating Plugins** — replace plugin names
 
 ### 5. `AGENTS.md`
@@ -179,9 +167,13 @@ Copyright (c) 2026 Your Name or Organization
 | File | Why |
 |------|-----|
 | `scripts/create-plugin.sh` | Generic scaffolding tool — no hardcoded values |
+| `scripts/install.sh` | Reads the plugin list and marketplace name from the repo |
+| `scripts/validate.py` | Generic consistency check |
+| `.cursor-plugin/`, `.claude-plugin/`, `.github/plugin/` | Symlinks to `marketplace.json` — they follow your edits |
 | `.skeleton/templates/` | Plugin templates used by the scaffolding script |
 | `CONTRIBUTING.md` | Generic contributor guide |
 | `.github/workflows/release.yml` | Auto-discovers plugins dynamically |
+| `.github/workflows/validate.yml` | Runs the consistency check on every pull request |
 
 ---
 
@@ -190,11 +182,12 @@ Copyright (c) 2026 Your Name or Organization
 1. Decide: keep `common-tools` or rename?
 2. Update `marketplace.json`
 3. Rename `plugins/common-tools/` if needed (directory + plugin.json + symlinks)
-4. Update `scripts/install.sh`
+4. Update `package.json`
 5. Update `README.md` and `AGENTS.md`
 6. Update `LICENSE`
 7. Delete `docs/get-started.md` and other template docs
-8. Commit and push
+8. Run `python3 scripts/validate.py`
+9. Commit and push
 
 ---
 

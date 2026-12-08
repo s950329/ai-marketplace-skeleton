@@ -8,7 +8,7 @@ Thank you for your interest in contributing! Please read this document along wit
 
 1. **Identify what you want to change**
    - For adding or modifying a skill, find the corresponding `plugins/{plugin-name}/skills/{skill-name}/SKILL.md`.
-   - For plugin configuration, edit `plugins/{plugin-name}/plugin.json` (the files under `.claude-plugin/` and `.github/plugin/` are symlinks — you don't need to edit them separately).
+   - For plugin configuration, edit `plugins/{plugin-name}/plugin.json` (`gemini-extension.json` and the files under `.claude-plugin/` and `.github/plugin/` are symlinks — you don't need to edit them separately).
    - For documentation updates, check whether `README.md` or `AGENTS.md` also needs to be synced.
 
 2. **Create your own working branch first**
@@ -33,8 +33,8 @@ Thank you for your interest in contributing! Please read this document along wit
 If you are modifying skill content, follow these rules:
 
 - **JSON config files are maintained via symlinks**
-  - The primary `marketplace.json` lives at the project root; files under `.claude-plugin/` and `.github/plugin/` are symlinks.
-  - The primary `plugin.json` lives at `plugins/{plugin-name}/plugin.json`; files under `.claude-plugin/` and `.github/plugin/` are symlinks.
+  - The primary `marketplace.json` lives at the project root; files under `.claude-plugin/`, `.github/plugin/`, and `.cursor-plugin/` are symlinks.
+  - The primary `plugin.json` lives at `plugins/{plugin-name}/plugin.json`; `gemini-extension.json` and the files under `.claude-plugin/` and `.github/plugin/` are symlinks.
   - Edit only the primary file — symlinks sync automatically.
 
 - **Bump the version when skill content changes**
@@ -49,8 +49,7 @@ If you are modifying skill content, follow these rules:
 
 Before submitting a PR, complete at least the validations relevant to your changes:
 
-- Check that config file formatting is correct.
-- Confirm symlinks are intact (files under `.claude-plugin/` and `.github/plugin/` should point to the primary files).
+- Run `python3 scripts/validate.py`. It checks config file formatting, symlinks, version sync, and skill names for every supported tool, and prints how to fix each error. The same check runs on every pull request.
 - If your change involves a skill, confirm `version` has been correctly updated.
 - If there are corresponding tests or validation scripts, run them and verify the results.
 
@@ -95,7 +94,9 @@ Each PR should include:
 |---------|-------|-----|
 | Skill not visible after adding it | Forgot to bump `version` in `plugin.json` | Bump version and push again |
 | `plugin validate` fails | SKILL.md frontmatter format error, missing `name` or `description` | Check YAML frontmatter syntax and required fields |
-| Copilot CLI not loading the plugin | `.github/plugin/plugin.json` symlink is broken | Confirm the symlink points to the correct primary file |
+| Copilot CLI not loading the plugin | `.github/plugin/plugin.json` symlink is broken | Run `python3 scripts/validate.py` and apply the fix it prints |
+| Gemini CLI refuses to install a plugin folder | `gemini-extension.json` symlink is missing, or `plugin.json` has no `version` | Run `python3 scripts/validate.py` and apply the fix it prints |
+| Pi or `npx skills` does not list a skill | The skill is not under `plugins/{plugin-name}/skills/`, or the plugin is missing from `marketplace.json` | Move the skill folder, or add the marketplace entry |
 | `--plugin-dir` works but marketplace install doesn't | `source` path in `marketplace.json` is wrong | Confirm `source` is relative to the repo root and points to the correct plugin directory |
 | Sub-resources (scripts/, references/) not found | Wrong path | Use paths relative to SKILL.md, e.g. `./references/file.md` |
 | Copilot CLI shows `Failed to load N skills` on startup | SKILL.md `name:` field contains disallowed characters (e.g. colon `:`) | `name` may only contain alphanumerics, hyphens, underscores, dots, and spaces — do not manually add a namespace prefix |

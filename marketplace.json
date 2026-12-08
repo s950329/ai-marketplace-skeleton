@@ -8,7 +8,7 @@
     {
       "name": "common-tools",
       "description": "Common workflow tools for all roles.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "source": "./plugins/common-tools",
       "category": "productivity",
       "tags": ["skill", "creator", "evaluation"]

@@ -41,16 +41,19 @@ Then recreate the symlinks (they break after directory rename):
 
 ```bash
 cd plugins/{new-name}
-rm -f .claude-plugin/plugin.json .github/plugin/plugin.json
+rm -f .claude-plugin/plugin.json .github/plugin/plugin.json gemini-extension.json
 ln -s ../plugin.json .claude-plugin/plugin.json
 ln -s ../../plugin.json .github/plugin/plugin.json
+ln -s plugin.json gemini-extension.json
 ```
 
 ---
 
-## Step 3: Update `scripts/install.sh`
+## Step 3: Update `package.json`
 
-Replace all occurrences of `common-tools` with the plugin name (around line 83–137): menu text, `install_plugin` calls, and the summary section.
+Replace `name` and `description` with the project name and a one-line description. Leave the `pi` section unchanged.
+
+`scripts/install.sh` needs no changes — it reads the plugin list and marketplace name from the repo.
 
 ---
 
@@ -59,7 +62,8 @@ Replace all occurrences of `common-tools` with the plugin name (around line 83�
 - Replace `ai-plugin-skeleton` with the project name in title and description
 - Delete the 4-step getting started block at the top
 - Replace `your-org/your-repo` with the actual repo path in all install commands
-- Replace `common-tools` with the plugin name in Available Commands table and Updating Plugins section
+- Replace `your-marketplace` with the `name` you set in `marketplace.json`
+- Replace `common-tools` with the plugin name in the install commands, the Available Skills section, and the Updating Plugins section
 
 ---
 
@@ -80,6 +84,12 @@ Replace the copyright holder name.
 ## Step 7: Clean up template docs
 
 Delete the `docs/` directory — it contains template documentation that is no longer needed after customization.
+
+---
+
+## Step 8: Validate
+
+Run `python3 scripts/validate.py` and fix every error it prints.
 
 ---
 

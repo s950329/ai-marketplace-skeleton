@@ -262,6 +262,9 @@ ok "Created symlink .claude-plugin/plugin.json -> ../plugin.json"
 ln -s "../../plugin.json" "${PLUGIN_DIR}/.github/plugin/plugin.json"
 ok "Created symlink .github/plugin/plugin.json -> ../../plugin.json"
 
+ln -s "plugin.json" "${PLUGIN_DIR}/gemini-extension.json"
+ok "Created symlink gemini-extension.json -> plugin.json"
+
 # --- Create first skill (if provided) ---
 if [[ -n "$SKILL_NAME" ]]; then
   SKILL_DIR="${PLUGIN_DIR}/skills/${SKILL_NAME}"
@@ -325,12 +328,13 @@ echo ""
 echo "  Location : plugins/${PLUGIN_NAME}/"
 if [[ -n "$SKILL_NAME" ]]; then
   echo "  Skill    : plugins/${PLUGIN_NAME}/skills/${SKILL_NAME}/SKILL.md"
-  echo "  Command  : /${PLUGIN_NAME}:${SKILL_NAME}"
+  echo "  Command  : /${PLUGIN_NAME}:${SKILL_NAME} (Claude Code, Copilot CLI; other tools: see README)"
 fi
 echo ""
 echo "Next steps:"
 echo "  1. Edit plugins/${PLUGIN_NAME}/skills/*/SKILL.md to define your skill"
 echo "  2. Bump version in plugins/${PLUGIN_NAME}/plugin.json when content changes"
 echo "  3. Update README.md and AGENTS.md to document the new skill"
-echo "  4. Commit and push — users will receive the update automatically"
+echo "  4. Run python3 scripts/validate.py"
+echo "  5. Commit and push — users will receive the update automatically"
 echo ""

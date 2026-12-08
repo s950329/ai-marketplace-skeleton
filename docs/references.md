@@ -45,6 +45,79 @@ Official documentation, community resources, and ecosystem observations for plug
 - Plugin detection: repo must contain `plugin.json` in `.plugin/`, `.github/plugin/`, `.claude-plugin/`, or repo root
 - Marketplace name should be limited to `A-z`, `0-9`, dash — same as plugin name
 
+### OpenAI Codex CLI
+
+| Topic | URL | Key points |
+|-------|-----|------------|
+| Building plugins | https://developers.openai.com/plugins/build/plugins | Plugin manifest, marketplace metadata, `codex plugin marketplace add`, `codex plugin add` |
+| Skills | https://learn.chatgpt.com/docs/build-skills | Standalone skill locations (`.agents/skills/`) |
+
+**Key concepts:**
+
+- Reads `.claude-plugin/marketplace.json`, so this repo works as a Codex marketplace without extra files
+- Reads the Agent Plugins `plugin.json` at the plugin root
+- Plugin skills are called as `$plugin-name:skill-name`
+- Symlinked files are dropped when a plugin is copied into the Codex cache — keep `plugin.json` a regular file
+
+### Gemini CLI
+
+| Topic | URL | Key points |
+|-------|-----|------------|
+| Extension reference | https://geminicli.com/docs/extensions/reference/ | `gemini-extension.json` (`name`, `version` required), `skills/` folder, install / link / update commands |
+| Skills | https://geminicli.com/docs/cli/skills/ | `gemini skills install <git-url> --path <dir>` for skills-only installs |
+
+**Key concepts:**
+
+- One extension per folder — no third-party marketplace file, and no remote sub-directory install
+- In this repo each plugin folder is an extension: `gemini-extension.json` is a symlink to `plugin.json`
+
+### Antigravity
+
+| Topic | URL | Key points |
+|-------|-----|------------|
+| Plugins | https://antigravity.google/docs/plugins/ | `agy plugin install`, `validate`, `import` |
+| Building plugins | https://antigravity.google/docs/build-plugins/ | `plugin.json` at the plugin root, `skills/` folder |
+
+**Key concepts:**
+
+- Installs a plugin from a local folder or a repo whose root is the plugin
+- Only Google's own marketplaces can be browsed — a third-party `marketplace.json` is not supported
+- Plugin skills are called as `/skill-name`, without a plugin prefix
+- Loads only the first 24,000 bytes of a SKILL.md body
+
+### Cursor
+
+| Topic | URL | Key points |
+|-------|-----|------------|
+| Plugins | https://docs.grok.com/build/agents-window/plugins | Import a marketplace repo from **Customize → From GitHub Repository** |
+| Manifest reference | https://docs.grok.com/build/agents-window/reference/plugins | `.cursor-plugin/marketplace.json`, `.cursor-plugin/plugin.json`, Agent Plugins root manifest |
+
+### Pi
+
+| Topic | URL | Key points |
+|-------|-----|------------|
+| Packages | https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/packages.md | `pi install git:...`, `pi.skills` paths and globs in `package.json` |
+
+### Other tools
+
+| Tool | URL | Key points |
+|------|-----|------------|
+| Factory Droid | https://docs.factory.com/harness/plugins | Reads `.claude-plugin/marketplace.json`; `droid plugin marketplace add` |
+| Qwen Code | https://qwenlm.github.io/qwen-code-docs/en/users/extension/agent-plugins/ | Reads Agent Plugins `plugin.json` and Claude marketplaces; `qwen extensions sources add` |
+| Devin | https://docs.devin.ai/cli/extensibility/plugins/overview | Reads `.claude-plugin/plugin.json`; `devin plugins install owner/repo#path` |
+| OpenCode | https://opencode.ai/docs/skills/ | Reads `.opencode/skills`, `.claude/skills`, `.agents/skills` |
+| Amp | https://ampcode.com/docs/markdown/customize/skills | `amp skill add <source>` |
+| Goose | https://goose-docs.ai/docs/guides/context-engineering/plugins/ | Reads `plugin.json` at the plugin root; the plugin must be the repo root for a remote install |
+| Kiro | https://kiro.dev/docs/skills/ | Reads `.kiro/skills` and `.agents/skills` |
+
+### Cross-tool standards
+
+| Topic | URL | Key points |
+|-------|-----|------------|
+| Agent Skills specification | https://agentskills.io/specification | SKILL.md format: `name` must match the folder, 64 characters max; `description` 1,024 characters max |
+| Agent Plugins specification | https://agent-plugins.org/plugin-authors/manifest | Shared `plugin.json` at the plugin root (`$schema` + `name`) |
+| `skills` installer | https://github.com/vercel-labs/skills | `npx skills add owner/repo` installs skills into 70+ agents; finds this repo's skills through `.claude-plugin/marketplace.json` |
+
 ### VS Code Agent Plugins (Preview)
 
 | Topic | URL | Key points |
@@ -120,7 +193,7 @@ Official documentation, community resources, and ecosystem observations for plug
 
 ### SKILL.md is becoming a cross-tool standard
 
-`tanweai/pua` supports Claude Code, Codex CLI, OpenClaw, and Antigravity simultaneously. SKILL.md is the de facto standard for AI coding agents — skills you write today will likely work across future tools.
+SKILL.md is now a published specification ([agentskills.io](https://agentskills.io/specification)) that every tool in this document reads. What still differs per tool is packaging: where the marketplace and plugin manifests live, and how a plugin is installed. This skeleton keeps one copy of each skill and adds a small manifest or symlink per tool.
 
 ### Plugin components are expanding
 

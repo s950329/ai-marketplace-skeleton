@@ -3,7 +3,8 @@ name: create-plugin
 description: >
   Interactively scaffold a new plugin in this ai-plugin-skeleton repository and register it
   in the marketplace. Use this skill whenever the user wants to create a new plugin, add a plugin,
-  scaffold a plugin directory, or set up a new plugin for Claude Code or Copilot CLI.
+  scaffold a plugin directory, or set up a new plugin for Claude Code, Copilot CLI, Codex CLI,
+  Gemini CLI, Antigravity, Cursor, or any other agent tool this marketplace supports.
   Do NOT use for adding a skill to an existing plugin — that only requires creating a SKILL.md file.
 ---
 
@@ -84,7 +85,9 @@ Omit `--tags` if no tags were provided. Omit `--category` to use the default (`p
 
 After the script succeeds, show the user:
 1. The files that were created (from the script output)
-2. The invoke command if a first skill was created: `/<plugin-name>:<skill-name>`
+2. How to call the first skill, if one was created: `/<plugin-name>:<skill-name>` in Claude Code
+   and Copilot CLI. Other tools use a different form — see the "Available Skills After Install"
+   section of `README.md`.
 
 ## Step 5 — Offer to flesh out the skill
 
@@ -102,6 +105,7 @@ If the user says **no** (or skips), remind them of the pre-commit checklist:
 - Edit the skill's SKILL.md to define the actual workflow
 - Update `README.md` and `AGENTS.md` to document the new skill
 - Bump `plugin.json` version before pushing
+- Run `python3 scripts/validate.py` and fix every error it prints
 
 ## Error handling
 
