@@ -94,11 +94,6 @@ if command -v python3 &>/dev/null; then
 elif command -v jq &>/dev/null; then
   MARKETPLACE_NAME=$(jq -r '.name // empty' "$MARKETPLACE_JSON" 2>/dev/null || true)
 fi
-if [[ -z "$MARKETPLACE_NAME" ]]; then
-  require_repo
-  MARKETPLACE_NAME="${REPO##*/}"
-  warn "Could not read \"name\" from marketplace.json — using the repo name: ${MARKETPLACE_NAME}"
-fi
 
 # --- Selection menus ---
 # pick_many <label> <skip label or ""> <item>... → sets PICKED to the chosen
@@ -179,16 +174,30 @@ SELECTED_PLUGINS=(${PICKED[@]+"${PICKED[@]}"})
 SKIP_PLUGINS=0
 [[ ${#SELECTED_PLUGINS[@]} -eq 0 ]] && SKIP_PLUGINS=1
 
+# --- Collect everything the selected tools need before installing anything ---
+NEEDS_REPO=0
+NEEDS_MARKETPLACE=0
+for entry in "${SELECTED_TOOLS[@]}"; do
+  case "$(tool_field "$entry" 3)" in
+    marketplace) NEEDS_REPO=1; NEEDS_MARKETPLACE=1 ;;
+    package)     [[ "$SKIP_PLUGINS" -eq 0 ]] && NEEDS_REPO=1 ;;
+  esac
+done
+[[ "$NEEDS_REPO" -eq 1 ]] && require_repo
+if [[ "$NEEDS_MARKETPLACE" -eq 1 && -z "$MARKETPLACE_NAME" ]]; then
+  MARKETPLACE_NAME="${REPO##*/}"
+  warn "Could not read \"name\" from marketplace.json — using the repo name: ${MARKETPLACE_NAME}"
+fi
+
 # --- Installers ---
 FAILED=0
 
 install_marketplace() {
   local cli="$1" label="$2" plugin
-  require_repo
   info "[${label}] Registering marketplace: ${REPO} ..."
   if "$cli" plugin marketplace add "$REPO"; then
     ok "[${label}] Marketplace registered (name: ${MARKETPLACE_NAME})"
-  elif "$cli" plugin marketplace list 2>/dev/null | grep -qF "$MARKETPLACE_NAME"; then
+  elif "$cli" plugin marketplace list 2>/dev/null | grep -qE "(^|[^A-Za-z0-9_-])${MARKETPLACE_NAME}([^A-Za-z0-9_-]|\$)"; then
     warn "[${label}] Marketplace is already registered — continuing installation..."
   else
     err "[${label}] Could not register the marketplace (see the message above)"
@@ -230,7 +239,6 @@ install_package() {
   local cli="$1" label="$2"
   [[ "$SKIP_PLUGINS" -eq 1 ]] && return
   label="Pi"
-  require_repo
   info "[${label}] Installing https://github.com/${REPO} (includes every plugin) ..."
   if "$cli" install "https://github.com/${REPO}"; then
     ok "[${label}] Installed successfully"

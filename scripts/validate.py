@@ -79,6 +79,25 @@ def check_link(link, target):
         error(rel(link), f"points to the wrong file. {fix}")
 
 
+def unquote(value):
+    """Return the text of a YAML quoted scalar that starts `value`."""
+    quote, out, i = value[0], [], 1
+    while i < len(value):
+        ch = value[i]
+        if quote == "'" and value[i:i + 2] == "''":
+            out.append("'")
+            i += 2
+        elif quote == '"' and ch == "\\" and i + 1 < len(value):
+            out.append(value[i + 1])
+            i += 2
+        elif ch == quote:
+            break
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 def read_frontmatter(path):
     """Return the top-level `key: value` pairs of a SKILL.md frontmatter.
 
@@ -98,9 +117,7 @@ def read_frontmatter(path):
             key, value = match.group(1), match.group(2).strip()
             nested[key] = False
             if value[:1] in ("\"", "'"):
-                quote = value[0]
-                end = value.find(quote, 1)
-                fields[key] = value[1:end] if end > 0 else value[1:]
+                fields[key] = unquote(value)
                 continue
             value = re.sub(r"(^|\s)#.*$", "", value).strip()  # trailing comment
             if value[:1] in ("[", "{") or NON_TEXT_RE.match(value):
@@ -195,8 +212,10 @@ def check_plugin(plugin_dir, entries):
 
 def main():
     marketplace_path = os.path.join(ROOT, "marketplace.json")
-    marketplace = load_json(marketplace_path) or {}
-    if marketplace:
+    marketplace = load_json(marketplace_path)
+    if marketplace is None:
+        marketplace = {}
+    else:
         if not marketplace.get("name"):
             error("marketplace.json", "`name` is required.")
         if not (marketplace.get("owner") or {}).get("name"):
