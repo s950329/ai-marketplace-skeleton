@@ -144,7 +144,7 @@ Files to keep in sync:
 python3 scripts/validate.py
 
 # Structure validation
-cd plugins/{plugin-name} && claude plugin validate .
+claude plugin validate ./plugins/{plugin-name}
 agy plugin validate ./plugins/{plugin-name}
 
 # Local load test (Claude Code)

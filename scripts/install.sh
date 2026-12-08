@@ -35,7 +35,7 @@ TOOL_TABLE=(
   "codex|OpenAI Codex CLI|marketplace"
   "gemini|Gemini CLI|local"
   "agy|Antigravity CLI|local"
-  "pi|Pi|package"
+  "pi|Pi (always installs every plugin)|package"
 )
 
 tool_field() { echo "$1" | cut -d'|' -f"$2"; }
@@ -74,7 +74,7 @@ if [[ -z "$REPO" ]]; then
   else
     echo -n "Enter repo (owner/repo): "
   fi
-  read -r REPO_INPUT || true
+  read -r REPO_INPUT || { echo ""; err "No input — nothing was installed."; exit 1; }
   REPO="${REPO_INPUT:-$REPO_DEFAULT}"
   if [[ -z "$REPO" ]]; then
     err "No repo specified. Please provide a path in owner/repo format."
@@ -89,16 +89,26 @@ if [[ ${#TOOLS[@]} -eq 0 ]]; then
 fi
 
 # --- Marketplace name: the "name" field of marketplace.json ---
-MARKETPLACE_NAME=$(sed -n 's/^[[:space:]]*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${ROOT_DIR}/marketplace.json" | head -n 1)
-MARKETPLACE_NAME="${MARKETPLACE_NAME:-${REPO##*/}}"
+MARKETPLACE_JSON="${ROOT_DIR}/marketplace.json"
+MARKETPLACE_NAME=""
+if command -v python3 &>/dev/null; then
+  MARKETPLACE_NAME=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("name") or "")' "$MARKETPLACE_JSON" 2>/dev/null || true)
+elif command -v jq &>/dev/null; then
+  MARKETPLACE_NAME=$(jq -r '.name // empty' "$MARKETPLACE_JSON" 2>/dev/null || true)
+fi
+if [[ -z "$MARKETPLACE_NAME" ]]; then
+  MARKETPLACE_NAME="${REPO##*/}"
+  warn "Could not read \"name\" from marketplace.json — using the repo name: ${MARKETPLACE_NAME}"
+fi
 
 # --- Selection menus ---
-# pick_many <label> <item>... → sets PICKED to the chosen items (default: all)
+# pick_many <label> <skip label or ""> <item>... → sets PICKED to the chosen
+# items (default: all). With a skip label, "s" is offered and leaves PICKED empty.
 PICKED=()
 pick_many() {
-  local label="$1"; shift
+  local label="$1" skip_label="$2"; shift 2
   local items=("$@")
-  local i choice
+  local i n p choice picked_before
   PICKED=()
 
   echo ""
@@ -108,25 +118,40 @@ pick_many() {
   for i in "${!items[@]}"; do
     echo "  [$((i + 1))] ${items[$i]}"
   done
+  [[ -n "$skip_label" ]] && echo "  [s] ${skip_label}"
   echo "  [0] Cancel"
   echo "========================================="
   echo -n "Enter numbers separated by spaces [all]: "
-  read -r choice || true
+  # End of input (Ctrl-D, closed stdin) is not an answer: stop before installing.
+  read -r choice || { echo ""; err "No input — nothing was installed."; exit 1; }
 
   if [[ -z "$choice" ]]; then
     PICKED=("${items[@]}")
     return
   fi
+  if [[ -n "$skip_label" && ( "$choice" == "s" || "$choice" == "S" ) ]]; then
+    return
+  fi
   for i in $choice; do
-    if [[ "$i" == "0" ]]; then
-      info "Installation cancelled"
-      exit 0
-    fi
-    if ! [[ "$i" =~ ^[0-9]+$ ]] || (( i < 1 || i > ${#items[@]} )); then
+    if ! [[ "$i" =~ ^[0-9]+$ ]]; then
       err "Invalid option: ${i}"
       exit 1
     fi
-    PICKED+=("${items[$((i - 1))]}")
+    n=$((10#$i))  # always decimal, so "08" is 8
+    if (( n == 0 )); then
+      info "Installation cancelled"
+      exit 0
+    fi
+    if (( n > ${#items[@]} )); then
+      err "Invalid option: ${i}"
+      exit 1
+    fi
+    # Ignore an item that was already picked.
+    picked_before=0
+    for p in ${PICKED[@]+"${PICKED[@]}"}; do
+      [[ "$p" == "${items[$((n - 1))]}" ]] && picked_before=1
+    done
+    (( picked_before )) || PICKED+=("${items[$((n - 1))]}")
   done
 }
 
@@ -135,7 +160,7 @@ for entry in "${TOOLS[@]}"; do
   TOOL_LABELS+=("$(tool_field "$entry" 2)")
 done
 
-pick_many "Select tools to install into:" "${TOOL_LABELS[@]}"
+pick_many "Select tools to install into:" "" "${TOOL_LABELS[@]}"
 SELECTED_TOOLS=()
 for label in "${PICKED[@]}"; do
   for entry in "${TOOLS[@]}"; do
@@ -143,8 +168,10 @@ for label in "${PICKED[@]}"; do
   done
 done
 
-pick_many "Select plugins to install:" "${PLUGINS[@]}"
-SELECTED_PLUGINS=("${PICKED[@]}")
+pick_many "Select plugins to install:" "Skip — only register the marketplace" "${PLUGINS[@]}"
+SELECTED_PLUGINS=(${PICKED[@]+"${PICKED[@]}"})
+SKIP_PLUGINS=0
+[[ ${#SELECTED_PLUGINS[@]} -eq 0 ]] && SKIP_PLUGINS=1
 
 # --- Installers ---
 FAILED=0
@@ -158,7 +185,7 @@ install_marketplace() {
     warn "[${label}] Marketplace may already be registered — continuing installation..."
   fi
 
-  for plugin in "${SELECTED_PLUGINS[@]}"; do
+  for plugin in ${SELECTED_PLUGINS[@]+"${SELECTED_PLUGINS[@]}"}; do
     info "[${label}] Installing ${plugin} ..."
     # Codex uses `plugin add`; Claude Code and Copilot CLI use `plugin install`.
     local verb="install"
@@ -174,7 +201,7 @@ install_marketplace() {
 
 install_local() {
   local cli="$1" label="$2" plugin plugin_dir
-  for plugin in "${SELECTED_PLUGINS[@]}"; do
+  for plugin in ${SELECTED_PLUGINS[@]+"${SELECTED_PLUGINS[@]}"}; do
     plugin_dir="${ROOT_DIR}/plugins/${plugin}"
     info "[${label}] Installing ${plugin} from ${plugin_dir} ..."
     local cmd=("$cli" plugin install "$plugin_dir")
@@ -190,6 +217,8 @@ install_local() {
 
 install_package() {
   local cli="$1" label="$2"
+  [[ "$SKIP_PLUGINS" -eq 1 ]] && return
+  label="Pi"
   info "[${label}] Installing https://github.com/${REPO} (includes every plugin) ..."
   if "$cli" install "https://github.com/${REPO}"; then
     ok "[${label}] Installed successfully"
@@ -220,7 +249,12 @@ else
 fi
 echo "========================================="
 echo ""
-echo "Installed skills:"
+if [[ "$SKIP_PLUGINS" -eq 1 ]]; then
+  echo "No plugins were installed. Marketplace name: ${MARKETPLACE_NAME}"
+  exit "$FAILED"
+fi
+
+echo "Skills in the selected plugins:"
 echo ""
 
 for plugin in "${SELECTED_PLUGINS[@]}"; do

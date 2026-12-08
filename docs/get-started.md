@@ -54,7 +54,7 @@ Update the marketplace identity. If renaming the plugin, also update the plugin 
     {
       "name": "common-tools",
       "description": "Common workflow tools for all roles.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "source": "./plugins/common-tools",
       "category": "productivity",
       "tags": ["skill", "creator", "evaluation"]
@@ -73,7 +73,7 @@ Update the marketplace identity. If renaming the plugin, also update the plugin 
     {
       "name": "my-tools",
       "description": "What this plugin does.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "source": "./plugins/my-tools",
       "category": "productivity",
       "tags": ["tag1", "tag2"]
@@ -106,7 +106,7 @@ ln -s plugin.json gemini-extension.json
 cd ../..
 ```
 
-> **Important:** The directory name, `plugin.json` `name`, and `marketplace.json` plugin entry `name` + `source` must all match. Keep `version` at `1.0.0` for a new project.
+> **Important:** The directory name, `plugin.json` `name`, and `marketplace.json` plugin entry `name` + `source` must all match. Keep `version` as shipped for a new project, identical in both files.
 
 ### 3. `package.json`
 
@@ -158,7 +158,7 @@ Copyright (c) 2026 Your Name or Organization
 |-------------|-----|
 | `plugins/*/skills/*/SKILL.md` | Skill content is not part of template customization. Only modify if you want to change a skill's behavior. |
 | `docs/*.md` | These are template documentation files. Delete them after customization is complete — no need to rewrite their content. |
-| `version` fields | Keep at `1.0.0` for a new project. Do not bump during initial customization. |
+| `version` fields | Keep as shipped for a new project. Do not bump during initial customization. |
 
 ---
 

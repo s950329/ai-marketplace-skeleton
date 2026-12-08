@@ -48,20 +48,27 @@ def rel(path):
 
 
 def load_json(path):
+    """Return the JSON object in `path`, or None (after reporting why)."""
     try:
         with open(path, encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
     except FileNotFoundError:
         error(rel(path), "file is missing.")
+        return None
     except json.JSONDecodeError as e:
         error(rel(path), f"not valid JSON ({e}).")
-    return None
+        return None
+    if not isinstance(data, dict):
+        error(rel(path), "must contain a JSON object ({ ... }).")
+        return None
+    return data
 
 
 def check_link(link, target):
     """`link` must be a symlink that resolves to `target`."""
     expected = os.path.relpath(target, os.path.dirname(link))
-    fix = f"Fix: ln -sf {expected} {rel(link)}"
+    fix = (f"Fix (from the repo root): mkdir -p {os.path.dirname(rel(link)) or '.'} && "
+           f"ln -sf {expected} {rel(link)}")
     if not os.path.islink(link):
         if os.path.exists(link):
             error(rel(link), f"must be a symlink to {rel(target)}, not a copy. {fix}")
@@ -72,7 +79,11 @@ def check_link(link, target):
 
 
 def read_frontmatter(path):
-    """Return the top-level `key: value` pairs of a SKILL.md frontmatter."""
+    """Return the top-level `key: value` pairs of a SKILL.md frontmatter.
+
+    Values are strings. A value that is a YAML list or mapping is returned as
+    None, so callers can reject it.
+    """
     with open(path, encoding="utf-8") as f:
         lines = f.read().splitlines()
     if not lines or lines[0].strip() != "---":
@@ -84,10 +95,23 @@ def read_frontmatter(path):
         match = re.match(r"^([A-Za-z][\w-]*):\s*(.*)$", line)
         if match:
             key, value = match.group(1), match.group(2).strip()
-            # Block scalar markers (`>`, `|`, `>-` ...) carry no text themselves.
-            fields[key] = "" if re.match(r"^[>|][+-]?$", value) else value.strip("\"'")
+            if value[:1] in ("\"", "'"):
+                quote = value[0]
+                end = value.find(quote, 1)
+                value = value[1:end] if end > 0 else value[1:]
+            else:
+                value = re.sub(r"(^|\s)#.*$", "", value).strip()  # trailing comment
+            if value[:1] in ("[", "{"):
+                fields[key] = None
+            elif re.match(r"^[>|][+-]?$", value):
+                fields[key] = ""  # block scalar marker, text follows on indented lines
+            else:
+                fields[key] = value
         elif key and line.startswith((" ", "\t")):
-            fields[key] = (fields[key] + " " + line.strip()).strip()
+            if line.strip().startswith("- ") and not fields[key]:
+                fields[key] = None  # a YAML list, not text
+            elif fields[key] is not None:
+                fields[key] = (fields[key] + " " + line.strip()).strip()
     return None  # closing --- not found
 
 
@@ -101,14 +125,16 @@ def check_skill(skill_dir):
     if fields is None:
         error(rel(path), "must start with a YAML frontmatter block between two `---` lines.")
         return
-    if fields.get("name") != name:
+    if not isinstance(fields.get("name"), str) or fields.get("name") != name:
         error(rel(path), f"frontmatter `name` is {fields.get('name')!r} but the folder is "
                          f"{name!r}. They must be identical, with no plugin prefix.")
     if not NAME_RE.match(name) or len(name) > MAX_NAME:
         error(rel(skill_dir), f"skill name must be lowercase letters, digits and single "
                               f"hyphens, at most {MAX_NAME} characters. Rename the folder.")
     description = fields.get("description", "")
-    if not description:
+    if description is None:
+        error(rel(path), "frontmatter `description` must be plain text, not a list or mapping.")
+    elif not description:
         error(rel(path), "frontmatter `description` is missing or empty.")
     elif len(description) > MAX_DESCRIPTION:
         error(rel(path), f"frontmatter `description` is {len(description)} characters; "
@@ -140,7 +166,8 @@ def check_plugin(plugin_dir, entries):
 
     entry = entries.get(name)
     if entry is None:
-        error("marketplace.json", f"no entry for plugin {name!r}. Add one to `plugins`.")
+        error("marketplace.json", f"no entry with a local `source` for plugin {name!r}. "
+                                  f"Add one to `plugins`.")
     else:
         if entry.get("source") != f"./plugins/{name}":
             error("marketplace.json", f"entry {name!r}: `source` must be \"./plugins/{name}\".")
@@ -173,9 +200,24 @@ def main():
     for link in MARKETPLACE_LINKS:
         check_link(os.path.join(ROOT, link), marketplace_path)
 
+    # Entries whose `source` is a path in this repo. An entry whose `source`
+    # is an object points to another repo and has no folder to check here.
     entries = {}
+    seen = set()
     for entry in marketplace.get("plugins", []):
-        entries[entry.get("name")] = entry
+        entry_name = entry.get("name") if isinstance(entry, dict) else None
+        if not entry_name:
+            error("marketplace.json", "every item in `plugins` must be an object with a `name`.")
+            continue
+        if entry_name in seen:
+            error("marketplace.json", f"plugin {entry_name!r} is listed more than once. "
+                                      f"Keep a single entry.")
+            continue
+        seen.add(entry_name)
+        if isinstance(entry.get("source"), str):
+            entries[entry_name] = entry
+        elif not isinstance(entry.get("source"), dict):
+            error("marketplace.json", f"entry {entry_name!r}: `source` is required.")
 
     plugins_dir = os.path.join(ROOT, "plugins")
     plugin_names = sorted(
@@ -189,8 +231,10 @@ def main():
                                       f"Create the plugin or remove the entry.")
 
     # Pi reads the skill folders listed in the root package.json.
-    package = load_json(os.path.join(ROOT, "package.json")) or {}
-    if package and PI_SKILLS_GLOB not in (package.get("pi") or {}).get("skills", []):
+    package = load_json(os.path.join(ROOT, "package.json"))
+    pi = package.get("pi") if package is not None else None
+    skills = pi.get("skills") if isinstance(pi, dict) else None
+    if package is not None and (not isinstance(skills, list) or PI_SKILLS_GLOB not in skills):
         error("package.json", f'`pi.skills` must include "{PI_SKILLS_GLOB}" so Pi finds every plugin.')
 
     if errors:

@@ -41,7 +41,8 @@ header(){ printf "\n${BOLD}%s${NC}\n" "$*"; }
 
 # --- Validation helpers ---
 is_kebab_case() {
-  [[ "$1" =~ ^[a-z][a-z0-9-]*[a-z0-9]$|^[a-z]$ ]]
+  # Lowercase letters, digits, single hyphens — the same rule scripts/validate.py enforces.
+  [[ "$1" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ && ${#1} -le 64 ]]
 }
 
 prompt_required() {
@@ -132,6 +133,10 @@ if [[ "$NON_INTERACTIVE" == true ]]; then
     SKILL_DESCRIPTION="$ARG_SKILL_DESCRIPTION"
     if [[ -n "$SKILL_NAME" ]] && ! is_kebab_case "$SKILL_NAME"; then
       err "Skill name must be kebab-case. Got: ${SKILL_NAME}"
+      exit 1
+    fi
+    if [[ -n "$SKILL_NAME" && -z "$SKILL_DESCRIPTION" ]]; then
+      err "--skill-description is required when --skill-name is given"
       exit 1
     fi
   fi

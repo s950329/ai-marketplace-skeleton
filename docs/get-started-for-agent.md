@@ -97,5 +97,5 @@ Run `python3 scripts/validate.py` and fix every error it prints.
 
 - **Do NOT modify any `SKILL.md` files** inside `plugins/*/skills/*/`. Skill content is not part of template customization.
 - **Do NOT modify `docs/*.md` content** — delete them at the end, don't rewrite them.
-- **Keep `version` at `1.0.0`** in both `plugin.json` and `marketplace.json`. This is a new project — do not bump the version.
+- **Keep `version` as shipped** in both `plugin.json` and `marketplace.json`. This is a new project — do not bump the version. The two values must stay identical.
 - **Directory name must match plugin name.** If `plugin.json` says `"name": "my-tools"`, the directory must be `plugins/my-tools/` and the `marketplace.json` `source` must be `./plugins/my-tools`.

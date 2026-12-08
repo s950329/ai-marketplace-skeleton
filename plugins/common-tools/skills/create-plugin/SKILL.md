@@ -27,9 +27,9 @@ Collect the following through conversation. Ask all required fields before runni
 | First skill description | No | Required if creating a first skill |
 
 **Validation rules (check before running the script):**
-- Plugin name must be kebab-case: `^[a-z][a-z0-9-]*[a-z0-9]$` or a single lowercase letter
+- Plugin name must be kebab-case: `^[a-z][a-z0-9]*(-[a-z0-9]+)*$` (lowercase letters, digits, single hyphens), at most 64 characters
 - Plugin name must not already exist under `plugins/`
-- Skill name follows the same kebab-case rule
+- Skill name follows the same kebab-case rule and must not already exist in another plugin
 
 If the user already provided some or all of this information in their message, extract it directly —
 don't ask again for what's already clear.
