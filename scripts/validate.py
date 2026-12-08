@@ -31,6 +31,7 @@ PLUGIN_LINKS = [
 
 AGENT_PLUGINS_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 PI_SKILLS_GLOB = "./plugins/*/skills"
+NON_TEXT_RE = re.compile(r"^(true|false|yes|no|on|off|null|~|[-+]?\d+(\.\d+)?)$", re.IGNORECASE)
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 MAX_NAME = 64
 MAX_DESCRIPTION = 1024
@@ -88,30 +89,33 @@ def read_frontmatter(path):
         lines = f.read().splitlines()
     if not lines or lines[0].strip() != "---":
         return None
-    fields, key = {}, None
+    fields, nested, key = {}, {}, None
     for line in lines[1:]:
         if line.strip() == "---":
             return fields
         match = re.match(r"^([A-Za-z][\w-]*):\s*(.*)$", line)
         if match:
             key, value = match.group(1), match.group(2).strip()
+            nested[key] = False
             if value[:1] in ("\"", "'"):
                 quote = value[0]
                 end = value.find(quote, 1)
-                value = value[1:end] if end > 0 else value[1:]
-            else:
-                value = re.sub(r"(^|\s)#.*$", "", value).strip()  # trailing comment
-            if value[:1] in ("[", "{"):
-                fields[key] = None
+                fields[key] = value[1:end] if end > 0 else value[1:]
+                continue
+            value = re.sub(r"(^|\s)#.*$", "", value).strip()  # trailing comment
+            if value[:1] in ("[", "{") or NON_TEXT_RE.match(value):
+                fields[key] = None  # list, mapping, boolean, null or number
             elif re.match(r"^[>|][+-]?$", value):
                 fields[key] = ""  # block scalar marker, text follows on indented lines
             else:
                 fields[key] = value
+                nested[key] = value == ""  # the value starts on the next line
         elif key and line.startswith((" ", "\t")):
-            if line.strip().startswith("- ") and not fields[key]:
-                fields[key] = None  # a YAML list, not text
+            text = line.strip()
+            if nested[key] and not fields[key] and re.match(r"^(- |[\w-]+:(\s|$))", text):
+                fields[key] = None  # a YAML list or mapping, not text
             elif fields[key] is not None:
-                fields[key] = (fields[key] + " " + line.strip()).strip()
+                fields[key] = (fields[key] + " " + text).strip()
     return None  # closing --- not found
 
 
@@ -133,7 +137,7 @@ def check_skill(skill_dir):
                               f"hyphens, at most {MAX_NAME} characters. Rename the folder.")
     description = fields.get("description", "")
     if description is None:
-        error(rel(path), "frontmatter `description` must be plain text, not a list or mapping.")
+        error(rel(path), "frontmatter `description` must be plain text (not a list, mapping, boolean or number). Put it in quotes if it is text.")
     elif not description:
         error(rel(path), "frontmatter `description` is missing or empty.")
     elif len(description) > MAX_DESCRIPTION:
@@ -220,9 +224,10 @@ def main():
             error("marketplace.json", f"entry {entry_name!r}: `source` is required.")
 
     plugins_dir = os.path.join(ROOT, "plugins")
+    # A marketplace that lists only plugins from other repos has no plugins/ folder.
     plugin_names = sorted(
         d for d in os.listdir(plugins_dir) if os.path.isdir(os.path.join(plugins_dir, d))
-    )
+    ) if os.path.isdir(plugins_dir) else []
     for name in plugin_names:
         check_plugin(os.path.join(plugins_dir, name), entries)
     for name in entries:

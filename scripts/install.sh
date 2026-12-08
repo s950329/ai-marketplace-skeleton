@@ -45,10 +45,6 @@ PLUGINS=()
 for dir in "${ROOT_DIR}"/plugins/*/; do
   [[ -f "${dir}plugin.json" ]] && PLUGINS+=("$(basename "$dir")")
 done
-if [[ ${#PLUGINS[@]} -eq 0 ]]; then
-  err "No plugins found under ${ROOT_DIR}/plugins/"
-  exit 1
-fi
 
 # --- Detect CLI tools ---
 TOOLS=()
@@ -59,7 +55,8 @@ for entry in "${TOOL_TABLE[@]}"; do
   fi
 done
 
-# --- Resolve repo path ---
+# --- Resolve repo path (owner/repo) ---
+# Only tools that install from GitHub need it, so it is asked for on demand.
 REPO=""
 REMOTE_URL=$(git -C "$ROOT_DIR" remote get-url origin 2>/dev/null || true)
 if [[ -n "$REMOTE_URL" ]]; then
@@ -68,7 +65,8 @@ if [[ -n "$REMOTE_URL" ]]; then
   info "Detected repo from git remote: ${REPO}"
 fi
 
-if [[ -z "$REPO" ]]; then
+require_repo() {
+  [[ -n "$REPO" ]] && return
   if [[ -n "$REPO_DEFAULT" ]]; then
     echo -n "Enter repo (owner/repo) [${REPO_DEFAULT}]: "
   else
@@ -80,11 +78,11 @@ if [[ -z "$REPO" ]]; then
     err "No repo specified. Please provide a path in owner/repo format."
     exit 1
   fi
-fi
+}
 
 if [[ ${#TOOLS[@]} -eq 0 ]]; then
   warn "No supported agent CLI found (claude, copilot, codex, gemini, agy, pi)."
-  warn "For any other agent, install the skills with: npx skills add ${REPO}"
+  warn "For any other agent, install the skills with: npx skills add ${REPO:-<owner/repo>}"
   exit 0
 fi
 
@@ -97,6 +95,7 @@ elif command -v jq &>/dev/null; then
   MARKETPLACE_NAME=$(jq -r '.name // empty' "$MARKETPLACE_JSON" 2>/dev/null || true)
 fi
 if [[ -z "$MARKETPLACE_NAME" ]]; then
+  require_repo
   MARKETPLACE_NAME="${REPO##*/}"
   warn "Could not read \"name\" from marketplace.json — using the repo name: ${MARKETPLACE_NAME}"
 fi
@@ -133,7 +132,7 @@ pick_many() {
     return
   fi
   for i in $choice; do
-    if ! [[ "$i" =~ ^[0-9]+$ ]]; then
+    if ! [[ "$i" =~ ^[0-9]{1,4}$ ]]; then
       err "Invalid option: ${i}"
       exit 1
     fi
@@ -168,7 +167,14 @@ for label in "${PICKED[@]}"; do
   done
 done
 
-pick_many "Select plugins to install:" "Skip — only register the marketplace" "${PLUGINS[@]}"
+# Plugins that live in other repos (marketplace entries with a remote source)
+# are not listed here: register the marketplace, then install them by name.
+if [[ ${#PLUGINS[@]} -eq 0 ]]; then
+  info "No plugin folders in this checkout — only registering the marketplace."
+  PICKED=()
+else
+  pick_many "Select plugins to install:" "Skip — only register the marketplace" "${PLUGINS[@]}"
+fi
 SELECTED_PLUGINS=(${PICKED[@]+"${PICKED[@]}"})
 SKIP_PLUGINS=0
 [[ ${#SELECTED_PLUGINS[@]} -eq 0 ]] && SKIP_PLUGINS=1
@@ -178,11 +184,16 @@ FAILED=0
 
 install_marketplace() {
   local cli="$1" label="$2" plugin
+  require_repo
   info "[${label}] Registering marketplace: ${REPO} ..."
-  if "$cli" plugin marketplace add "$REPO" 2>/dev/null; then
+  if "$cli" plugin marketplace add "$REPO"; then
     ok "[${label}] Marketplace registered (name: ${MARKETPLACE_NAME})"
+  elif "$cli" plugin marketplace list 2>/dev/null | grep -qF "$MARKETPLACE_NAME"; then
+    warn "[${label}] Marketplace is already registered — continuing installation..."
   else
-    warn "[${label}] Marketplace may already be registered — continuing installation..."
+    err "[${label}] Could not register the marketplace (see the message above)"
+    FAILED=1
+    return
   fi
 
   for plugin in ${SELECTED_PLUGINS[@]+"${SELECTED_PLUGINS[@]}"}; do
@@ -219,6 +230,7 @@ install_package() {
   local cli="$1" label="$2"
   [[ "$SKIP_PLUGINS" -eq 1 ]] && return
   label="Pi"
+  require_repo
   info "[${label}] Installing https://github.com/${REPO} (includes every plugin) ..."
   if "$cli" install "https://github.com/${REPO}"; then
     ok "[${label}] Installed successfully"
@@ -250,7 +262,9 @@ fi
 echo "========================================="
 echo ""
 if [[ "$SKIP_PLUGINS" -eq 1 ]]; then
-  echo "No plugins were installed. Marketplace name: ${MARKETPLACE_NAME}"
+  if [[ "$FAILED" -eq 0 ]]; then
+    echo "No plugins were installed. Marketplace name: ${MARKETPLACE_NAME}"
+  fi
   exit "$FAILED"
 fi
 
@@ -272,6 +286,6 @@ echo "  Antigravity               : /my-skill"
 echo "  Gemini CLI                : ask for the skill by name"
 echo "  Pi                        : /skill:my-skill"
 echo ""
-echo "Using another agent (Cursor, OpenCode, Amp, ...)? Run: npx skills add ${REPO}"
+echo "Using another agent (Cursor, OpenCode, Amp, ...)? Run: npx skills add ${REPO:-<owner/repo>}"
 
 exit "$FAILED"

@@ -45,6 +45,22 @@ is_kebab_case() {
   [[ "$1" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ && ${#1} -le 64 ]]
 }
 
+# The first skill must pass scripts/validate.py: a description of at most
+# 1,024 characters and a name no other plugin already uses.
+check_skill() {
+  local name="$1" description="$2" existing
+  if [[ ${#description} -gt 1024 ]]; then
+    err "Skill description is ${#description} characters; the limit is 1024."
+    return 1
+  fi
+  for existing in "${ROOT_DIR}"/plugins/*/skills/"${name}"; do
+    if [[ -d "$existing" ]]; then
+      err "Skill name '${name}' is already used by ${existing#"${ROOT_DIR}/"}. Choose another name."
+      return 1
+    fi
+  done
+}
+
 prompt_required() {
   local label="$1" var_name="$2" default="${3:-}"
   local value=""
@@ -139,6 +155,9 @@ if [[ "$NON_INTERACTIVE" == true ]]; then
       err "--skill-description is required when --skill-name is given"
       exit 1
     fi
+    if [[ -n "$SKILL_NAME" ]] && ! check_skill "$SKILL_NAME" "$SKILL_DESCRIPTION"; then
+      exit 1
+    fi
   fi
 
 else
@@ -196,6 +215,7 @@ else
       fi
     done
     prompt_required "Skill description" SKILL_DESCRIPTION
+    check_skill "$SKILL_NAME" "$SKILL_DESCRIPTION" || exit 1
   fi
 
   PLUGIN_DIR="${ROOT_DIR}/plugins/${PLUGIN_NAME}"
