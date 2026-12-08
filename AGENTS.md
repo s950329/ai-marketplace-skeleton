@@ -18,7 +18,7 @@ Skills are grouped by user role into plugins:
 
 ## Boundaries
 
-- **Always**: Bump `plugin.json` version before pushing; verify symlinks point to the correct primary file; sync README.md and AGENTS.md whenever the skill list changes.
+- **Always**: Bump `plugin.json` version before pushing; verify symlinks point to the correct primary file; sync README.md and AGENTS.md whenever the skill list changes. Write commit messages (subject and body) in English — this is a public template for English-speaking users.
 - **Ask first**: Creating a brand-new plugin, deleting files, renaming an existing skill, modifying CI configuration.
 - **Never**: Push directly to `main`; merge a PR without review.
 
